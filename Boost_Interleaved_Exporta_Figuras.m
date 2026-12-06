@@ -1,17 +1,25 @@
 function Boost_Interleaved_Exporta_Figuras(pasta)
 % BOOST_INTERLEAVED_EXPORTA_FIGURAS Simula os modelos chaveados com PI e com backstepping
-% e exporta as figuras dos degraus de ±100 V (T_deg1 a T_sim; PNG, 300 dpi) para a pasta
+% e exporta as figuras dos degraus de ±100 V (T_deg1 a T_sim; PNG, 600 dpi) para a pasta
 % indicada, além de imprimir as métricas de cada trecho. Os modelos são fechados sem salvar.
 %   Boost_Interleaved_Exporta_Figuras(pasta)
 %
 % Métricas: vC passa por uma média móvel de um período de chaveamento antes do critério
 % de 2 % de cada degrau (o mesmo dos modelos médios do TCC).
+%
+% Estilo das figuras do TCC (legível impresso em tons de cinza): cor do controlador (PI azul,
+% backstepping laranja), referência e D em preto pontilhado; no detalhe, i_L1 contínua, i_L2
+% tracejada e d em traço-ponto;
+% fonte de 9 pt no tamanho final (14,4 cm = 0,9\linewidth). PNG, e não PDF vetorial: a
+% ondulação de chaveamento tem pontos demais para um arquivo vetorial leve.
 
 if ~exist(pasta, 'dir'), mkdir(pasta); end
-casos = {'Boost_Interleaved_TCC_PI', 'Boost_Interleaved_PI_Parameters', 'pi_degraus_chaveado.png', 'PI'; ...
-         'Boost_Interleaved_TCC_BS', 'Boost_Interleaved_BS_Parameters', 'bs_degraus_chaveado.png', 'Backstepping'};
+cor_pi = [0 0.4470 0.7410];  cor_bs = [0.8500 0.3250 0.0980];
+casos = {'Boost_Interleaved_TCC_PI', 'Boost_Interleaved_PI_Parameters', 'pi_degraus_chaveado.png', 'PI', cor_pi; ...
+         'Boost_Interleaved_TCC_BS', 'Boost_Interleaved_BS_Parameters', 'bs_degraus_chaveado.png', 'Backstepping', cor_bs};
+ref_ = {':', 'Color', 'k', 'LineWidth', 1.0};
 for k = 1:size(casos,1)
-    [mdl, par, arq, nome] = casos{k,:};
+    [mdl, par, arq, nome, cor] = casos{k,:};
     evalin('base', [par ';']);                   % os modelos leem os parâmetros do workspace base
     p = evalin('base', 'struct(''Ts'',Ts, ''Vref'',Vref, ''A1'',A1, ''A2'',A2, ''VC_ini'',VC_ini, ''D0'',D0, ''T_deg1'',T_deg1, ''T_deg2'',T_deg2, ''T_sim'',T_sim)');
     load_system(mdl);
@@ -38,17 +46,20 @@ for k = 1:size(casos,1)
     %% Figura: vC, correntes de fase e ciclo de trabalho na janela dos degraus
     % e, na última linha, o detalhe de quatro períodos em regime, em r1 (antes da descida)
     % e em r2 (no fim da simulação), com as correntes de fase e o ciclo de trabalho.
-    % Tamanho fixo no papel: não depende da tela, e a largura (6,7 in a 300 dpi = 2010 px) é a das
-    % demais figuras do TCC, para manter o mesmo tamanho de fonte no documento.
-    fig = figure('Theme','light', 'Color','w', 'Units','inches', 'Position',[0.5 0.5 6.7 8.5]);
-    set(fig, 'PaperUnits','inches', 'PaperPositionMode','manual', 'PaperPosition',[0 0 6.7 8.5], 'PaperSize',[6.7 8.5]);
+    fig = figura_tcc(14.4, 18.3);
     tl = tiledlayout(fig, 4, 2, 'TileSpacing','compact', 'Padding','compact');
     ax = gobjects(3,1);
-    ax(1) = nexttile(tl, [1 2]); plot(vC.Time*1e3, y, ref.Time*1e3, squeeze(ref.Data), 'k:'); grid on;
+    ax(1) = nexttile(tl, [1 2]);
+    plot(vC.Time*1e3, y, 'Color', cor);  plot(ref.Time*1e3, squeeze(ref.Data), ref_{:});
     ylabel('v_C (V)'); legend('Modelo chaveado', 'Referência', 'Location','southeast');
-    ax(2) = nexttile(tl, [1 2]); plot(i1.Time*1e3, squeeze(i1.Data), i2.Time*1e3, squeeze(i2.Data)); grid on;
-    ylabel('i_L (A)'); legend('i_{L1}', 'i_{L2}', 'Location','southeast');
-    ax(3) = nexttile(tl, [1 2]); plot(d.Time*1e3, squeeze(d.Data)); grid on; yline(p.D0, 'k:');
+    ax(2) = nexttile(tl, [1 2]);
+    % Na janela inteira, as duas correntes formam a mesma faixa de ondulação: uma só entrada
+    % na legenda; o detalhe da última linha separa as fases
+    h2 = plot(i1.Time*1e3, squeeze(i1.Data), 'Color', cor, 'LineWidth', 0.5);
+    plot(i2.Time*1e3, squeeze(i2.Data), 'Color', cor, 'LineWidth', 0.5);
+    ylabel('i_L (A)'); legend(h2, 'i_{L1} e i_{L2}', 'Location','southeast');
+    ax(3) = nexttile(tl, [1 2]);
+    plot(d.Time*1e3, squeeze(d.Data), 'Color', cor);  yline(p.D0, ref_{:});
     ylabel('d'); xlabel('t (ms)');
     linkaxes(ax, 'x'); xlim(ax(1), [p.T_deg1 p.T_sim]*1e3);
     ylim(ax(1), [r2 - 20, r1 + 20]);
@@ -58,22 +69,32 @@ for k = 1:size(casos,1)
         az = nexttile(tl);
         m1 = i1.Time >= t0 & i1.Time <= tf;  m2 = i2.Time >= t0 & i2.Time <= tf;  md = d.Time >= t0 & d.Time <= tf;
         yyaxis(az, 'left');
-        co = colororder(fig);                                  % as cores das correntes nas linhas de cima
-        plot(az, i1.Time(m1)*1e3, squeeze(i1.Data(m1)), '-', 'Color', co(1,:)); hold(az, 'on');
-        plot(az, i2.Time(m2)*1e3, squeeze(i2.Data(m2)), '-', 'Color', co(2,:)); hold(az, 'off');
+        plot(az, i1.Time(m1)*1e3, squeeze(i1.Data(m1)), '-', 'Color', cor); hold(az, 'on');
+        plot(az, i2.Time(m2)*1e3, squeeze(i2.Data(m2)), '--', 'Color', 0.55*cor); hold(az, 'off');
         ylabel(az, 'i_L (A)');
         yyaxis(az, 'right');
         dd = squeeze(d.Data(md));
-        plot(az, d.Time(md)*1e3, dd, 'k-');
+        plot(az, d.Time(md)*1e3, dd, 'k-.', 'LineWidth', 0.9);
         ylim(az, mean(dd) + [-0.06 0.06]);                    % mesma escala nos dois controladores
         ylabel(az, 'd');
         az.YAxis(1).Color = [0.15 0.15 0.15];  az.YAxis(2).Color = [0.15 0.15 0.15];
         grid(az, 'on'); xlim(az, [t0 tf]*1e3); xlabel(az, 't (ms)');
-        title(az, sprintf('Detalhe em %d V', round(jan{w,2})), 'FontWeight','normal');
+        title(az, sprintf('Detalhe em %d V', round(jan{w,2})));
         if w == 2, lg = legend(az, 'i_{L1}', 'i_{L2}', 'd', 'Orientation','horizontal'); lg.Layout.Tile = 'south'; end
     end
-    print(fig, fullfile(pasta, arq), '-dpng', '-r300');
+    exportgraphics(fig, fullfile(pasta, arq), 'Resolution', 600);
     close(fig);
 end
 fprintf('Figuras salvas na pasta %s.\n', pasta);
+end
+
+function f = figura_tcc(largura, altura)
+% Figura no tamanho final do PDF do TCC (cm), com fonte de 9 pt (como figura_tcc.m do TCC)
+f = figure('Theme','light', 'Color','w', 'Units','centimeters', 'Position', [2 2 largura altura]);
+set(f, 'DefaultAxesFontSize', 9, 'DefaultTextFontSize', 9, ...
+    'DefaultAxesLabelFontSizeMultiplier', 1, 'DefaultAxesTitleFontSizeMultiplier', 1, ...
+    'DefaultAxesTitleFontWeight', 'normal', 'DefaultAxesLineWidth', 0.5, ...
+    'DefaultAxesXGrid', 'on', 'DefaultAxesYGrid', 'on', 'DefaultAxesBox', 'on', ...
+    'DefaultAxesNextPlot', 'add', 'DefaultLineLineWidth', 1.0, ...
+    'DefaultLegendFontSize', 8, 'DefaultLegendAutoUpdate', 'off');
 end
