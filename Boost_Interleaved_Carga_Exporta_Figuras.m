@@ -37,7 +37,7 @@ for k = 1:n
     yline(Vref*(1 + [-1 1]*faixa), ':', 'Color', [0.45 0.45 0.45], 'LineWidth', 0.9, 'HandleVisibility','off');
     xlim(janela);  ylim(Vref + [-60 60]);
     ylabel('v_C (V)');  title(sprintf('Carga: %g \\Omega \\rightarrow %g \\Omega', R, R_novos(k)));
-    if k == 1, legend(h, 'PI', 'Backstepping completo', 'Location','northeast'); end
+    if k == 1, legend(h, 'PI', 'Backstepping', 'Location','northeast'); end
 end
 % Correntes de fase com o PI no último degrau
 pik = r(strcmp({r.nome}, 'PI') & [r.Rn] == R_novos(end));
