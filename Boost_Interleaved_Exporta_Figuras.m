@@ -1,6 +1,6 @@
 function Boost_Interleaved_Exporta_Figuras(pasta)
 % BOOST_INTERLEAVED_EXPORTA_FIGURAS Simula os modelos chaveados com PI e com backstepping
-% e exporta as figuras dos degraus de ±100 V (T_deg1 a T_sim; PNG, 600 dpi) para a pasta
+% e exporta as figuras dos degraus de ±100 V (T_deg1 a T_sim; PDF vetorial) para a pasta
 % indicada, além de imprimir as métricas de cada trecho. Os modelos são fechados sem salvar.
 %   Boost_Interleaved_Exporta_Figuras(pasta)
 %
@@ -10,14 +10,17 @@ function Boost_Interleaved_Exporta_Figuras(pasta)
 % Estilo das figuras do TCC (legível impresso em tons de cinza): cor do controlador (PI azul,
 % backstepping laranja), referência e D em preto pontilhado; no detalhe, i_L1 contínua, i_L2
 % tracejada e d em traço-ponto;
-% fonte de 9 pt no tamanho final (14,4 cm = 0,9\linewidth). PNG, e não PDF vetorial: a
-% ondulação de chaveamento tem pontos demais para um arquivo vetorial leve.
+% fonte de 9 pt no tamanho final (14,4 cm = 0,9\linewidth). PDF vetorial: na janela inteira,
+% cada curva é reduzida ao mínimo e ao máximo de cada intervalo de tempo (reduz_minmax), o
+% que preserva a faixa de ondulação com poucos pontos; os detalhes de quatro períodos usam
+% todos os pontos.
 
 if ~exist(pasta, 'dir'), mkdir(pasta); end
 cor_pi = [0 0.4470 0.7410];  cor_bs = [0.8500 0.3250 0.0980];
-casos = {'Boost_Interleaved_TCC_PI', 'Boost_Interleaved_PI_Parameters', 'pi_degraus_chaveado.png', 'PI', cor_pi; ...
-         'Boost_Interleaved_TCC_BS', 'Boost_Interleaved_BS_Parameters', 'bs_degraus_chaveado.png', 'Backstepping', cor_bs};
+casos = {'Boost_Interleaved_TCC_PI', 'Boost_Interleaved_PI_Parameters', 'pi_degraus_chaveado.pdf', 'PI', cor_pi; ...
+         'Boost_Interleaved_TCC_BS', 'Boost_Interleaved_BS_Parameters', 'bs_degraus_chaveado.pdf', 'Backstepping', cor_bs};
 ref_ = {':', 'Color', 'k', 'LineWidth', 1.0};
+nb = 2500;                                   % intervalos da redução mínimo/máximo
 for k = 1:size(casos,1)
     [mdl, par, arq, nome, cor] = casos{k,:};
     evalin('base', [par ';']);                   % os modelos leem os parâmetros do workspace base
@@ -49,17 +52,22 @@ for k = 1:size(casos,1)
     fig = figura_tcc(14.4, 18.3);
     tl = tiledlayout(fig, 4, 2, 'TileSpacing','compact', 'Padding','compact');
     ax = gobjects(3,1);
+    lim = [p.T_deg1 p.T_sim];
     ax(1) = nexttile(tl, [1 2]);
-    plot(vC.Time*1e3, y, 'Color', cor);  plot(ref.Time*1e3, squeeze(ref.Data), ref_{:});
+    [tr, yr] = reduz_minmax(vC.Time, y, lim, nb);  plot(tr*1e3, yr, 'Color', cor);
+    [tr, yr] = reduz_minmax(ref.Time, ref.Data, lim, nb);  plot(tr*1e3, yr, ref_{:});
     ylabel('v_C (V)'); legend('Modelo chaveado', 'Referência', 'Location','southeast');
     ax(2) = nexttile(tl, [1 2]);
     % Na janela inteira, as duas correntes formam a mesma faixa de ondulação: uma só entrada
     % na legenda; o detalhe da última linha separa as fases
-    h2 = plot(i1.Time*1e3, squeeze(i1.Data), 'Color', cor, 'LineWidth', 0.5);
-    plot(i2.Time*1e3, squeeze(i2.Data), 'Color', cor, 'LineWidth', 0.5);
+    [tr, yr] = reduz_minmax(i1.Time, i1.Data, lim, nb);
+    h2 = plot(tr*1e3, yr, 'Color', cor, 'LineWidth', 0.5);
+    [tr, yr] = reduz_minmax(i2.Time, i2.Data, lim, nb);
+    plot(tr*1e3, yr, 'Color', cor, 'LineWidth', 0.5);
     ylabel('i_L (A)'); legend(h2, 'i_{L1} e i_{L2}', 'Location','southeast');
     ax(3) = nexttile(tl, [1 2]);
-    plot(d.Time*1e3, squeeze(d.Data), 'Color', cor);  yline(p.D0, ref_{:});
+    [tr, yr] = reduz_minmax(d.Time, d.Data, lim, nb);
+    plot(tr*1e3, yr, 'Color', cor);  yline(p.D0, ref_{:});
     ylabel('d'); xlabel('t (ms)');
     linkaxes(ax, 'x'); xlim(ax(1), [p.T_deg1 p.T_sim]*1e3);
     ylim(ax(1), [r2 - 20, r1 + 20]);
@@ -82,7 +90,7 @@ for k = 1:size(casos,1)
         title(az, sprintf('Detalhe em %d V', round(jan{w,2})));
         if w == 2, lg = legend(az, 'i_{L1}', 'i_{L2}', 'd', 'Orientation','horizontal'); lg.Layout.Tile = 'south'; end
     end
-    exportgraphics(fig, fullfile(pasta, arq), 'Resolution', 600);
+    exporta_pdf(fig, fullfile(pasta, arq));
     close(fig);
 end
 fprintf('Figuras salvas na pasta %s.\n', pasta);
